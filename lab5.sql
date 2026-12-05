@@ -1,105 +1,74 @@
 
-SET SERVEROUTPUT ON;
-
 -- Zadanie 1
 
 DECLARE
-    numer_max NUMBER;
-    nazwa_departamentu departments.department_name%TYPE := 'EDUCATION';
+    v_id DEPARTAMENS.DEPARTAMENT_ID%TYPE;
+    v_name DEPARTAMENS.DEPARTAMENT_NAME%TYPE;
 BEGIN
-    SELECT MAX(department_id)
-    INTO numer_max
-    FROM departments;
+    v_name := 'EDUCATION';
 
-    numer_max := numer_max + 10;
+    SELECT NVL(MAX(DEPARTAMENT_ID), 0) + 10
+    INTO v_id
+    FROM DEPARTAMENS;
 
-    INSERT INTO departments (
-        department_id, department_name, manager_id, location_id
-    )
-    VALUES (
-        numer_max, nazwa_departamentu, NULL, NULL
-    );
+    INSERT INTO DEPARTAMENS
+        (DEPARTAMENT_ID, DEPARTAMENT_NAME)
+    VALUES
+        (v_id, v_name);
 
-    DBMS_OUTPUT.PUT_LINE('Dodano departament EDUCATION');
-    DBMS_OUTPUT.PUT_LINE('Numer departamentu: ' || numer_max);
+    DBMS_OUTPUT.PUT_LINE('Dodano dział EDUCATION, ID: ' || v_id);
 END;
 /
 
 -- Zadanie 2
 
-BEGIN
-    UPDATE departments
-    SET location_id = 3000
-    WHERE department_name = 'EDUCATION';
+UPDATE DEPARTAMENS
+SET LOCATION_ID = 3000
+WHERE DEPARTAMENT_NAME = 'EDUCATION';
 
-    DBMS_OUTPUT.PUT_LINE('Zmieniono location_id na 3000');
-END;
-/
+COMMIT;
 
 -- Zadanie 3
 
-CREATE TABLE MOJE_LICZBY (
-    liczba VARCHAR2(10)
-);
+DELETE FROM MOJE_LICZBY;
 
 BEGIN
     FOR i IN 1..10 LOOP
-        IF i <> 4 AND i <> 6 THEN
-            INSERT INTO MOJE_LICZBY
-            VALUES (TO_CHAR(i));
+        IF i NOT IN (4, 6) THEN
+            INSERT INTO MOJE_LICZBY VALUES (i);
         END IF;
     END LOOP;
 
-    DBMS_OUTPUT.PUT_LINE('Wstawiono liczby do tabeli');
+    DBMS_OUTPUT.PUT_LINE('Dodano liczby od 1 do 10 bez 4 i 6.');
 END;
 /
 
 -- Zadanie 4
 
-DECLARE
-    v_kraj countries.country_name%TYPE;
-    v_region countries.region_id%TYPE;
-BEGIN
-    SELECT country_name, region_id
-    INTO v_kraj, v_region
-    FROM countries
-    WHERE country_id = 'CA';
-
-    DBMS_OUTPUT.PUT_LINE('Nazwa kraju: ' || v_kraj);
-    DBMS_OUTPUT.PUT_LINE('Region ID: ' || v_region);
-END;
-/
+SELECT *
+FROM COUNTRY
+WHERE COUNTRY_ID = 'CA';
 
 -- Zadanie 5
 
 DECLARE
-    v_job jobs%ROWTYPE;
-
     CURSOR c_jobs IS
-        SELECT *
-        FROM jobs
-        WHERE job_title LIKE '%Manager%';
+        SELECT JOB_ID, MIN_SALARY
+        FROM JOBS
+        WHERE JOB_TITLE LIKE '%Manager%'
+        FOR UPDATE;
 
-    liczba_zmienionych NUMBER := 0;
+    v_count NUMBER := 0;
 BEGIN
-    OPEN c_jobs;
+    FOR r IN c_jobs LOOP
+        UPDATE JOBS
+        SET MIN_SALARY = MIN_SALARY * 1.05
+        WHERE CURRENT OF c_jobs;
 
-    LOOP
-        FETCH c_jobs INTO v_job;
-        EXIT WHEN c_jobs%NOTFOUND;
-
-        UPDATE jobs
-        SET min_salary = min_salary * 1.05
-        WHERE job_id = v_job.job_id;
-
-        liczba_zmienionych := liczba_zmienionych + SQL%ROWCOUNT;
+        v_count := v_count + 1;
     END LOOP;
 
-    CLOSE c_jobs;
-
-    DBMS_OUTPUT.PUT_LINE(
-        'Liczba zaktualizowanych rekordow: ' || liczba_zmienionych
-    );
+    DBMS_OUTPUT.PUT_LINE('Zaktualizowano rekordów: ' || v_count);
 
     ROLLBACK;
 END;
@@ -108,182 +77,131 @@ END;
 -- Zadanie 6
 
 DECLARE
-    v_job jobs%ROWTYPE;
+    v_title JOBS.JOB_TITLE%TYPE;
+    v_id JOBS.JOB_ID%TYPE;
+    v_salary JOBS.MAX_SALARY%TYPE;
 BEGIN
-    SELECT *
-    INTO v_job
-    FROM jobs
-    WHERE max_salary = (
-        SELECT MAX(max_salary)
-        FROM jobs
-    )
-    AND ROWNUM = 1;
+    SELECT JOB_TITLE, JOB_ID, MAX_SALARY
+    INTO v_title, v_id, v_salary
+    FROM JOBS
+    WHERE MAX_SALARY = (SELECT MAX(MAX_SALARY) FROM JOBS);
 
-    DBMS_OUTPUT.PUT_LINE('Stanowisko: ' || v_job.job_title);
-    DBMS_OUTPUT.PUT_LINE('ID stanowiska: ' || v_job.job_id);
-    DBMS_OUTPUT.PUT_LINE('Maksymalna pensja: ' || v_job.max_salary);
+    DBMS_OUTPUT.PUT_LINE('Stanowisko: ' || v_title);
+    DBMS_OUTPUT.PUT_LINE('ID: ' || v_id);
+    DBMS_OUTPUT.PUT_LINE('Maksymalna pensja: ' || v_salary);
 END;
 /
 
 -- Zadanie 7
 
 DECLARE
-    CURSOR c_kraje(p_region_id NUMBER) IS
-        SELECT
-            c.country_name,
-            COUNT(e.employee_id) AS liczba_pracownikow
-        FROM countries c
-        LEFT JOIN locations l
-            ON c.country_id = l.country_id
-        LEFT JOIN departments d
-            ON l.location_id = d.location_id
-        LEFT JOIN employees e
-            ON d.department_id = e.department_id
-        WHERE c.region_id = p_region_id
-        GROUP BY c.country_name;
-
-    v_kraj countries.country_name%TYPE;
-    v_liczba NUMBER;
+    CURSOR c_country(p_region_id NUMBER) IS
+        SELECT c.COUNTRY_NAME,
+               COUNT(e.EMPLYEE_ID) AS LICZBA_PRACOWNIKOW
+        FROM COUNTRY c
+        JOIN LOCATIONS l
+            ON c.COUNTRY_ID = l.COUNTRY_ID
+        JOIN DEPARTAMENS d
+            ON l.LOCATIONS_ID = d.LOCATION_ID
+        JOIN EMPLOYEES e
+            ON d.DEPARTAMENT_ID = e.DEPARTAMENT_ID
+        WHERE c.REGION_ID = p_region_id
+        GROUP BY c.COUNTRY_NAME;
 BEGIN
-    OPEN c_kraje(1);
-
-    LOOP
-        FETCH c_kraje INTO v_kraj, v_liczba;
-        EXIT WHEN c_kraje%NOTFOUND;
-
+    FOR r IN c_country(1) LOOP
         DBMS_OUTPUT.PUT_LINE(
-            v_kraj || ' - pracownicy: ' || v_liczba
+            r.COUNTRY_NAME || ': ' || r.LICZBA_PRACOWNIKOW
         );
     END LOOP;
-
-    CLOSE c_kraje;
 END;
 /
 
 -- Zadanie 8
 
 DECLARE
-    CURSOR c_pracownicy IS
-        SELECT last_name, salary
-        FROM employees
-        WHERE department_id = 50;
-
-    v_nazwisko employees.last_name%TYPE;
-    v_pensja employees.salary%TYPE;
+    CURSOR c_emp IS
+        SELECT FIRST_NAME, LAST_NAME, SALARY
+        FROM EMPLOYEES
+        WHERE DEPARTAMENT_ID = 50;
 BEGIN
-    OPEN c_pracownicy;
-
-    LOOP
-        FETCH c_pracownicy INTO v_nazwisko, v_pensja;
-        EXIT WHEN c_pracownicy%NOTFOUND;
-
-        IF v_pensja > 3100 THEN
+    FOR r IN c_emp LOOP
+        IF r.SALARY > 3100 THEN
             DBMS_OUTPUT.PUT_LINE(
-                v_nazwisko || ' - nie dawac podwyzki'
+                r.FIRST_NAME || ' ' || r.LAST_NAME ||
+                ' zarabia więcej niż 3100'
             );
         ELSE
             DBMS_OUTPUT.PUT_LINE(
-                v_nazwisko || ' - dac podwyzke'
+                r.FIRST_NAME || ' ' || r.LAST_NAME ||
+                ' zarabia nie więcej niż 3100'
             );
         END IF;
     END LOOP;
-
-    CLOSE c_pracownicy;
 END;
 /
 
 -- Zadanie 9
 
 DECLARE
-    CURSOR c_pracownicy(
-        p_min NUMBER,
-        p_max NUMBER,
-        p_litera CHAR
-    ) IS
-        SELECT first_name, last_name
-        FROM employees
-        WHERE salary BETWEEN p_min AND p_max
-        AND UPPER(SUBSTR(first_name, 1, 1)) = UPPER(p_litera);
-
-    v_imie employees.first_name%TYPE;
-    v_nazwisko employees.last_name%TYPE;
+    CURSOR c_emp(p_min NUMBER, p_max NUMBER, p_letter CHAR) IS
+        SELECT FIRST_NAME, LAST_NAME, SALARY
+        FROM EMPLOYEES
+        WHERE SALARY BETWEEN p_min AND p_max
+          AND UPPER(SUBSTR(FIRST_NAME, 1, 1)) = UPPER(p_letter);
 BEGIN
-    DBMS_OUTPUT.PUT_LINE('Pensje 1000-5000, imie na A:');
+    DBMS_OUTPUT.PUT_LINE('Pensja 1000-5000, imię na A:');
 
-    OPEN c_pracownicy(1000, 5000, 'A');
-
-    LOOP
-        FETCH c_pracownicy INTO v_imie, v_nazwisko;
-        EXIT WHEN c_pracownicy%NOTFOUND;
-
-        DBMS_OUTPUT.PUT_LINE(v_imie || ' ' || v_nazwisko);
+    FOR r IN c_emp(1000, 5000, 'A') LOOP
+        DBMS_OUTPUT.PUT_LINE(
+            r.FIRST_NAME || ' ' || r.LAST_NAME || ': ' || r.SALARY
+        );
     END LOOP;
 
-    CLOSE c_pracownicy;
+    DBMS_OUTPUT.PUT_LINE('Pensja 5000-20000, imię na U:');
 
-    DBMS_OUTPUT.PUT_LINE('Pensje 5000-20000, imie na U:');
-
-    OPEN c_pracownicy(5000, 20000, 'U');
-
-    LOOP
-        FETCH c_pracownicy INTO v_imie, v_nazwisko;
-        EXIT WHEN c_pracownicy%NOTFOUND;
-
-        DBMS_OUTPUT.PUT_LINE(v_imie || ' ' || v_nazwisko);
+    FOR r IN c_emp(5000, 20000, 'U') LOOP
+        DBMS_OUTPUT.PUT_LINE(
+            r.FIRST_NAME || ' ' || r.LAST_NAME || ': ' || r.SALARY
+        );
     END LOOP;
-
-    CLOSE c_pracownicy;
 END;
 /
 
 -- Zadanie 10
 
-CREATE TABLE STATYSTYKI_MENEDZEROW (
-    manager_id NUMBER,
-    liczba_podwladnych NUMBER,
-    roznica_pensji NUMBER
-);
+DELETE FROM STATYSTYKI_MENEDZEROW;
 
 DECLARE
-    v_liczba NUMBER;
-    v_roznica NUMBER;
-BEGIN
-    FOR m IN (
-        SELECT DISTINCT manager_id
-        FROM employees
-        WHERE manager_id IS NOT NULL
-    )
-    LOOP
-        SELECT
-            COUNT(*),
-            NVL(MAX(salary) - MIN(salary), 0)
-        INTO
-            v_liczba,
-            v_roznica
-        FROM employees
-        WHERE manager_id = m.manager_id;
+    CURSOR c_manager IS
+        SELECT DISTINCT MANAGER_ID
+        FROM EMPLOYEES
+        WHERE MANAGER_ID IS NOT NULL;
 
-        INSERT INTO STATYSTYKI_MENEDZEROW (
-            manager_id,
-            liczba_podwladnych,
-            roznica_pensji
-        )
-        VALUES (
-            m.manager_id,
-            v_liczba,
-            v_roznica
-        );
+    v_count NUMBER;
+    v_min NUMBER;
+    v_max NUMBER;
+BEGIN
+    FOR r IN c_manager LOOP
+        SELECT COUNT(*), MIN(SALARY), MAX(SALARY)
+        INTO v_count, v_min, v_max
+        FROM EMPLOYEES
+        WHERE MANAGER_ID = r.MANAGER_ID;
+
+        INSERT INTO STATYSTYKI_MENEDZEROW
+            (MANAGER_ID, LICZBA_PODWLADNYCH, ROZNICA_PENSJI)
+        VALUES
+            (r.MANAGER_ID, v_count, v_max - v_min);
     END LOOP;
 
-    DBMS_OUTPUT.PUT_LINE('Zapisano statystyki menedzerow');
-
     COMMIT;
+
+    DBMS_OUTPUT.PUT_LINE('Zapisano statystyki menedżerów.');
 END;
 /
 
-SELECT *
-FROM STATYSTYKI_MENEDZEROW
-ORDER BY manager_id;
+-- Wyświetlenie wyników
 
-SELECT *
-FROM MOJE_LICZBY;
+SELECT * FROM STATYSTYKI_MENEDZEROW;
+
+SELECT * FROM MOJE_LICZBY ORDER BY 1;
+
